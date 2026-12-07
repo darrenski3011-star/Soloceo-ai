@@ -30,13 +30,14 @@ export default async function handler(req, res) {
   try {
     if (action === "checkout" && req.method === "POST") {
       const user = await requireUser(req);
-      const monthlyPriceId = String(process.env.STRIPE_PRICE_ID || "").trim();
-      const introCouponId = String(process.env.STRIPE_INTRO_COUPON_ID || "").trim();
-      if (monthlyPriceId !== "price_1Uezma2RG6SNDPSAw5x50cdS" || !/^price_[A-Za-z0-9]+$/.test(monthlyPriceId)) {
-        throw new Error("GoSolo's canonical $29.99 monthly Stripe price is not configured in STRIPE_PRICE_ID.");
+      const preview = process.env.VERCEL_ENV === "preview";
+      const monthlyPriceId = String(preview ? process.env.STRIPE_TEST_PRICE_ID || "" : process.env.STRIPE_PRICE_ID || "").trim();
+      const introCouponId = String(preview ? process.env.STRIPE_TEST_INTRO_COUPON_ID || "" : process.env.STRIPE_INTRO_COUPON_ID || "").trim();
+      if (!/^price_[A-Za-z0-9]+$/.test(monthlyPriceId)) {
+        throw new Error(preview ? "Preview test price is missing. Set STRIPE_TEST_PRICE_ID to the test-mode $29.99 monthly price." : "GoSolo's canonical $29.99 monthly Stripe price is not configured in STRIPE_PRICE_ID.");
       }
-      if (introCouponId !== "qRKwI8OU" || !/^[A-Za-z0-9]+$/.test(introCouponId)) {
-        throw new Error("GoSolo's existing $24.99 introductory coupon is not configured in STRIPE_INTRO_COUPON_ID.");
+      if (!/^[A-Za-z0-9]+$/.test(introCouponId)) {
+        throw new Error(preview ? "Preview test coupon is missing. Set STRIPE_TEST_INTRO_COUPON_ID to the test-mode $24.99 one-time coupon." : "GoSolo's existing $24.99 introductory coupon is not configured in STRIPE_INTRO_COUPON_ID.");
       }
       if (!process.env.APP_SESSION_SECRET) throw new Error("APP_SESSION_SECRET is missing in Vercel.");
 
@@ -44,7 +45,7 @@ export default async function handler(req, res) {
         stripeRequest("prices/" + encodeURIComponent(monthlyPriceId)),
         stripeRequest("coupons/" + encodeURIComponent(introCouponId))
       ]);
-      if (!monthlyPrice.active || monthlyPrice.type !== "recurring" || monthlyPrice.recurring?.interval !== "month" || monthlyPrice.unit_amount !== 2999 || monthlyPrice.currency !== "usd" || monthlyPrice.product !== "prod_VXpyzV5dwa471p") {
+      if (!monthlyPrice.active || monthlyPrice.type !== "recurring" || monthlyPrice.recurring?.interval !== "month" || monthlyPrice.unit_amount !== 2999 || monthlyPrice.currency !== "usd" || (!preview && monthlyPrice.product !== "prod_VXpyzV5dwa471p")) {
         throw new Error("The canonical GoSolo Stripe price must be active at $29.99 USD per month on GoSolo AI Monthly.");
       }
       if (!introCoupon.valid || introCoupon.amount_off !== 2499 || introCoupon.duration !== "once" || introCoupon.currency !== "usd") {
